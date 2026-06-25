@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Vector DB search and Q&A chat interface for GitHub codebases">
+  <title>Codebase Chat AI - Developer Dashboard</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Prism Syntax Highlighter CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/line-numbers/prism-line-numbers.min.css" />
+  
+  <!-- Core Layout CSS -->
+  <link rel="stylesheet" href="/style.css">
+  
+  <!-- JS Libraries CDNs -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+</head>
+<body class="dashboard-body">
+
+  <!-- ============================================ -->
+  <!-- SIDEBAR (LEFT)                               -->
+  <!-- ============================================ -->
+  <aside class="sidebar">
+    <!-- Header branding -->
+    <div class="sidebar-header">
+      <i data-lucide="code-2" class="brand-logo-icon"></i>
+      <div>
+        <h1 class="brand-title">Codebase Chat AI</h1>
+        <span class="brand-subtitle">v1.0.0 // Vanilla Engine</span>
+      </div>
+    </div>
+
+    <!-- Paste GitHub URL -->
+    <div class="index-panel">
+      <form id="index-form" class="form-container">
+        <label class="input-label">
+          <i data-lucide="git-fork" class="label-icon"></i> Paste GitHub Repository URL
+        </label>
+        <div class="input-row">
+          <input
+            type="text"
+            id="repo-input"
+            placeholder="https://github.com/..."
+            class="styled-input text-xs"
+          />
+          <button
+            type="submit"
+            id="index-submit-btn"
+            class="styled-btn"
+          >
+            Index
+          </button>
+        </div>
+      </form>
+
+      <!-- Index Progress Indicator -->
+      <div id="progress-container" class="progress-box hidden">
+        <div class="progress-header">
+          <span id="progress-status" class="progress-status-text">
+            <span class="pulse-dot"></span>
+            Queued
+          </span>
+          <span id="progress-pct" class="progress-pct-val">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <p id="progress-files" class="progress-stats-text"></p>
+        <p id="progress-error" class="progress-error-text hidden"></p>
+      </div>
+    </div>
+
+    <!-- Scrollable Stats & File Tree -->
+    <div class="sidebar-scrollable">
+      <!-- Repo Stats -->
+      <div id="repo-summary" class="summary-section hidden">
+        <div class="summary-meta">
+          <h3 id="summary-title" class="section-title">
+            <i data-lucide="bar-chart-3" class="section-title-icon text-indigo-400"></i> Summary
+          </h3>
+          <p id="summary-desc" class="summary-description-text"></p>
+        </div>
+
+        <div id="framework-list" class="framework-container"></div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <i data-lucide="globe" class="metric-icon text-cyan"></i>
+            <span id="summary-files-count" class="metric-val">0</span>
+            <span class="metric-lbl">Files</span>
+          </div>
+          <div class="metric-card">
+            <i data-lucide="database" class="metric-icon text-accent"></i>
+            <span id="summary-classes-count" class="metric-val">0</span>
+            <span class="metric-lbl">Classes</span>
+          </div>
+          <div class="metric-card">
+            <i data-lucide="file-code" class="metric-icon text-emerald"></i>
+            <span id="summary-funcs-count" class="metric-val">0</span>
+            <span class="metric-lbl">Funcs</span>
+          </div>
+        </div>
+
+        <div class="languages-section">
+          <div class="languages-header">
+            <span>Languages Used</span>
+          </div>
+          <div id="languages-bar" class="languages-bar-track"></div>
+          <div id="languages-legend" class="languages-legend-grid"></div>
+        </div>
+      </div>
+
+      <!-- Conversations History -->
+      <div class="conversations-section">
+        <div class="conversations-header">
+          <h3 class="section-title">
+            <i data-lucide="message-square" class="section-title-icon text-indigo-400"></i> Conversations
+          </h3>
+          <button 
+            id="new-chat-btn"
+            class="action-btn"
+            title="New Chat"
+          >
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div id="chat-list" class="chat-list-container"></div>
+      </div>
+
+      <!-- File Tree Explorer -->
+      <div id="file-explorer" class="explorer-section hidden">
+        <h3 class="section-title">
+          <i data-lucide="folder-open" class="section-title-icon text-indigo-400"></i> File Explorer
+        </h3>
+        <div class="search-row">
+          <span class="search-icon-span">
+            <i data-lucide="search" class="w-3.5 h-3.5"></i>
+          </span>
+          <input
+            type="text"
+            id="file-search-input"
+            placeholder="Search files..."
+            class="styled-search-input"
+          />
+        </div>
+        <div id="tree-container" class="tree-nodes-container"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================ -->
+  <!-- CHAT AREA (MIDDLE)                           -->
+  <!-- ============================================ -->
+  <main class="chat-area">
+    <!-- Active Header -->
+    <div class="chat-header">
+      <div class="chat-header-left">
+        <i data-lucide="bot" class="chat-logo-icon"></i>
+        <div>
+          <h2 class="chat-header-title">Chat Assistant</h2>
+          <span class="chat-header-subtitle">Powered by GPT-4o-Mini</span>
+        </div>
+      </div>
+      <div id="context-badge" class="context-badge-el hidden"></div>
+    </div>
+
+    <!-- Chat Messages Container -->
+    <div id="chat-messages" class="messages-container">
+      <!-- Splash Screen when Chat is empty -->
+      <div id="chat-splash" class="splash-container">
+        <div class="splash-icon-circle">
+          <i data-lucide="sparkles" class="text-white w-6 h-6"></i>
+        </div>
+        <h3 class="splash-title">Ask questions about your Codebase</h3>
+        <p class="splash-subtitle">
+          Paste a repository URL in the sidebar. Once fully cloned and parsed by tree-sitter, ask queries to search functions, find models, or explain logical components.
+        </p>
+        <div class="suggestions-grid">
+          <button class="suggestion-chip">
+            <span class="chip-text">Explain project architecture.</span>
+            <i data-lucide="arrow-right" class="chip-arrow"></i>
+          </button>
+          <button class="suggestion-chip">
+            <span class="chip-text">Find API endpoints.</span>
+            <i data-lucide="arrow-right" class="chip-arrow"></i>
+          </button>
+          <button class="suggestion-chip">
+            <span class="chip-text">How authentication works?</span>
+            <i data-lucide="arrow-right" class="chip-arrow"></i>
+          </button>
+          <button class="suggestion-chip">
+            <span class="chip-text">Where are database models defined?</span>
+            <i data-lucide="arrow-right" class="chip-arrow"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Suggestions chips above input when active -->
+    <div id="active-suggestions" class="active-suggestions-row hidden">
+      <button class="suggestion-chip-round">Explain project architecture.</button>
+      <button class="suggestion-chip-round">Find API endpoints.</button>
+      <button class="suggestion-chip-round">How authentication works?</button>
+      <button class="suggestion-chip-round">Where are database models defined?</button>
+    </div>
+
+    <!-- Input Box -->
+    <div class="chat-input-panel">
+      <form id="chat-form" class="chat-input-form">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Ask a question about the repository code..."
+          class="chat-text-input"
+        />
+        <div class="chat-submit-row">
+          <span class="keyboard-hint">
+            <i data-lucide="corner-down-left" class="w-2 h-2"></i> Enter
+          </span>
+          <button
+            type="submit"
+            id="chat-submit-btn"
+            class="chat-send-btn"
+          >
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </form>
+      <p class="input-info-text">
+        Codebase Chat AI parses logic structures using tree-sitter AST queries to build precision prompts.
+      </p>
+    </div>
+  </main>
+
+  <!-- ============================================ -->
+  <!-- CODE VIEWER (RIGHT)                          -->
+  <!-- ============================================ -->
+  <div id="code-viewer-panel" class="code-viewer">
+    <!-- Empty state -->
+    <div id="code-viewer-empty" class="code-empty-state">
+      <div class="code-empty-icon-circle">
+        <i data-lucide="code" class="w-5 h-5"></i>
+      </div>
+      <h4 class="code-empty-title">No File Selected</h4>
+      <p class="code-empty-subtitle">
+        Click on any file in the explorer tree or reference citation chips in chat to view code context.
+      </p>
+    </div>
+
+    <!-- Active Code Viewer -->
+    <div id="code-viewer-active" class="code-active-state hidden">
+      <div class="code-header">
+        <div class="code-header-left">
+          <i data-lucide="file-text" class="text-indigo-400 w-4 h-4"></i>
+          <div class="code-filename-container">
+            <span id="code-viewer-filename" class="code-filename-text"></span>
+            <span id="code-viewer-filepath" class="code-filepath-text"></span>
+          </div>
+        </div>
+        
+        <div class="code-header-actions">
+          <button
+            id="code-viewer-copy"
+            class="action-btn"
+            title="Copy Code"
+          >
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          </button>
+          <button
+            id="code-viewer-close"
+            class="action-btn"
+            title="Close Viewer"
+          >
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Pre blocks for Prism -->
+      <div id="code-viewer-container" class="code-viewer-scroller">
+        <pre id="code-pre" class="line-numbers"><code id="code-box" class="language-javascript"></code></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay for File fetching -->
+  <div id="file-loading-overlay" class="overlay-container hidden">
+    <div class="overlay-card">
+      <div class="spinner"></div>
+      <span class="overlay-text">Fetching file contents...</span>
+    </div>
+  </div>
+
+  <!-- Prism Syntax Highlighter JS and plugins -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/line-numbers/prism-line-numbers.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+
+  <!-- Core App Logic JS -->
+  <script src="/script.js"></script>
+</body>
+</html>
